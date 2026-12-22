@@ -85,10 +85,13 @@ counterparty-signed liveness probe receipts
 (\texttt{rings-service-receipt-v1}).  In DRanking, cheap liveness probes remain
 strictly local ($\mu_{\mathsf{probe}}=0$), while propagated trust operates over
 costly service receipts (\texttt{relay}, \texttt{store}) with distinct
-finalized domain separation.  Every numbered theorem and proposition in
-Sections~\ref{sec:pathologies}--\ref{sec:quantization} is machine-checked in
-Lean 4 (\texttt{v4.24.0} with Mathlib) with zero \texttt{sorry};
-Table~\ref{tab:lean} maps each result to its exact Lean declarations.
+finalized domain separation.  The core claims of every numbered theorem and proposition in
+Sections~\ref{sec:pathologies}--\ref{sec:quantization} are machine-checked in
+Lean 4 (\texttt{v4.24.0} with Mathlib) with zero \texttt{sorry} (exact scalar
+ratios in Propositions~\ref{prop:takeover} and~\ref{prop:floor-ce} and strict
+positivity in Proposition~\ref{prop:idle} follow directly from the checked
+inequalities); Table~\ref{tab:lean} maps each result to its exact Lean
+declarations.
 
 \section{Introduction}\label{sec:intro}
 
@@ -157,8 +160,8 @@ service transcript digest, and $\sigma_b$ is $b$'s signature (or delegated
 session signature).  Each local evaluator verifies $\sigma_b$, deduplicates
 $(b,k,n)$ within its configured receipt window (if two distinct valid receipts
 share the same freshness key $(b,k,n)$, the evaluator deterministically rejects
-the conflicting key, matching Rings 1.0 fail-closed conflict semantics so
-aggregation is order-independent), and aggregates valid receipts
+the conflicting key so aggregation over a fixed window is order-independent),
+and aggregates valid receipts
 into a non-negative matrix $W_k\in\mathbb{R}_{\ge 0}^{V\times V}$ with row
 normalization cap $w_{\max}>0$:
 \begin{equation}\label{eq:law1}
@@ -471,10 +474,11 @@ $\sum_{a\in A\cap E}t(a)\ge 0$, we have $\sum_{v\in E}\hat{t}(v)>0$ and
 \end{enumerate}
 \end{theorem}
 
-The local bound~\eqref{eq:local-floor-bound} is necessary for edge scheduling:
-even when $M>N$, a remote candidate set $E_u$ with tiny mass $T(E_u)\le |E_u|/M$
-can floor to a zero denominator (for example, $V=\{u,a\}$, $s=e_u$,
-$C[u,a]=0.01$, $M=16$ yields $\hat{t}_1=(15,0)$ over $E_u=\{a\}$).
+The local bound~\eqref{eq:local-floor-bound} provides a sufficient condition
+for positive quantized scheduling denominators: even when $M>N$, a remote
+candidate set $E_u$ with tiny mass $T(E_u)<|E_u|/M$ can floor to zero (for
+example, $V=\{u,a\}$, $s=e_u$, $C[u,a]=0.01$, $M=16$ yields $\hat{t}_1=(15,0)$
+over $E_u=\{a\}$).
 
 \begin{remark}[Output quantization vs.\ multi-step integer feedback]\label{rem:multistep}
 Theorem~\ref{thm:floor-bound} applies strictly to \emph{single-step output
@@ -492,11 +496,13 @@ Theorem~\ref{thm:floor-bound} only to quantized exports.
 
 \section{Formal Verification and Numerical Evaluation}\label{sec:eval}
 
-All numbered propositions and theorems in
+The core statements of all numbered propositions and theorems in
 Sections~\ref{sec:pathologies}--\ref{sec:quantization} are machine-checked in
 Lean 4 (\texttt{v4.24.0} + Mathlib) with \texttt{-DwarningAsError=true} and
-only standard axioms (zero \texttt{sorryAx}).  Table~\ref{tab:lean} lists the
-exact Lean declarations.
+only standard axioms (zero \texttt{sorryAx}); exact scalar ratios in
+Propositions~\ref{prop:takeover} and~\ref{prop:floor-ce} and strict positivity
+in Proposition~\ref{prop:idle} follow directly from the checked bounds.
+Table~\ref{tab:lean} lists the exact 20 Lean declarations.
 
 \begin{table}[H]
 \centering
@@ -535,10 +541,11 @@ self-retention, then recovers smoothly.
 \paragraph{Empty-epoch anchor capture (Exp.\ 2).}
 As a stress test maximizing incremental capture from $B_0=0$ (whereas any
 reachable state from $t_0=s$ satisfies $B_k\ge 1-\alpha+\alpha\gamma^k$, giving
-$B_{k+10}\ge 33.63\%$ under self-retention vs.\ $\ge 97.46\%$ under
-seed-redirect) with $C_k=0$ ($\alpha=0.90$, $\gamma=0.70$),
-Table~\ref{tab:exp2} contrasts seed-redirect against self-retention.
-Self-retention cuts 10-epoch incremental capture from $97.18\%$ to $26.26\%$.
+$B_{k+10}\ge 1-0.9\rho^{10}\approx 33.63\%$ under self-retention vs.\
+$\ge 1-0.9\gamma^{10}\approx 97.46\%$ under seed-redirect) with $C_k=0$
+($\alpha=0.90$, $\gamma=0.70$), Table~\ref{tab:exp2} contrasts seed-redirect
+against self-retention.  Self-retention cuts 10-epoch incremental capture from
+$97.18\%$ to $26.26\%$.
 
 \begin{table}[H]
 \centering
