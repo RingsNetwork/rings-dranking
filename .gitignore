@@ -1,4 +1,5 @@
 /.lake/
+/notes/
 /paper/*.aux
 /paper/*.bbl
 /paper/*.blg

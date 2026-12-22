@@ -19,13 +19,17 @@ This module formalizes:
      `T_hat(A) / T_hat(V) ≤ T(A) / (1 - N / M)`.
    Note: this applies to final output quantization; feeding floored integers back into repeated
    iterations can collapse total mass to `0` unless an explicit denominator floor is enforced.
+3. `floor_candidate_set_bound`: local candidate-set quantization bound — for any candidate
+   subset `E ⊆ V` satisfying `M * T(E) > |E|` and `0 ≤ T(A ∩ E)`, flooring yields strictly
+   positive candidate mass `T_hat(E) > 0` and
+     `T_hat(A ∩ E) / T_hat(E) ≤ T(A ∩ E) / (T(E) - |E| / M)`.
 -/
 
 namespace DRanking
 
 section FixedPoint
 
-/-- Counterexample to `paper/dranking.tex` Proposition 10:
+/-- Counterexample to baseline floor-quantization safety:
 5 nodes with real unit-mass weights `(5/16, 11/64, 11/64, 11/64, 11/64)` and scale `M = 16`.
 Real adversarial share is `5/16 < 1/3`, but after flooring `⌊M · t_v⌋`, total weight drops to
 `5 + 2 + 2 + 2 + 2 = 13`, inflating relative adversarial share to `5/13 > 1/3`. -/
@@ -95,6 +99,51 @@ theorem floor_relative_share_bound
           div_le_div_of_nonneg_right hnum_ub (le_of_lt htot_pos)
     _ ≤ (M * ∑ a ∈ A, t a) / (M - (Fintype.card V : ℝ)) :=
           div_le_div_of_nonneg_left (mul_nonneg (le_of_lt hM_pos) hA_nonneg) hden_pos (le_of_lt htot_lb)
+
+/-- Local Candidate-Set Output Quantization Bound:
+For any candidate subset `E ⊆ V` with `M > 0`, `|E| < M * ∑ v ∈ E, t v`, and
+`0 ≤ ∑ a ∈ A ∩ E, t a`, floor quantization `t_hat(v) = ⌊M · t(v)⌋` guarantees strictly
+positive candidate mass `∑ v ∈ E, t_hat(v) > 0` and:
+  `(∑ a ∈ A ∩ E, t_hat(a)) / (∑ v ∈ E, t_hat(v)) ≤ (∑ a ∈ A ∩ E, t(a)) / ((∑ v ∈ E, t(v)) - |E| / M)`. -/
+theorem floor_candidate_set_bound
+    {V : Type*} [DecidableEq V]
+    {t : V → ℝ} {M : ℝ} (A E : Finset V)
+    (hM_pos : 0 < M)
+    (hAE_nonneg : 0 ≤ ∑ a ∈ A ∩ E, t a)
+    (hME : (E.card : ℝ) < M * ∑ v ∈ E, t v) :
+    let tHat : V → ℝ := fun v => (⌊M * t v⌋ : ℝ)
+    (0 < ∑ v ∈ E, tHat v) ∧
+    (∑ a ∈ A ∩ E, tHat a) / (∑ v ∈ E, tHat v) ≤
+      (∑ a ∈ A ∩ E, t a) / ((∑ v ∈ E, t v) - (E.card : ℝ) / M) := by
+  dsimp only
+  have hden_pos : 0 < M * (∑ v ∈ E, t v) - (E.card : ℝ) := sub_pos.mpr hME
+  have hne : E.Nonempty := by
+    by_contra hemp
+    rw [Finset.not_nonempty_iff_eq_empty] at hemp
+    subst hemp
+    simp at hME
+  have htot_lb : M * (∑ v ∈ E, t v) - (E.card : ℝ) < ∑ v ∈ E, (⌊M * t v⌋ : ℝ) := by
+    have hsum_lt : ∑ v ∈ E, (M * t v - 1) < ∑ v ∈ E, (⌊M * t v⌋ : ℝ) :=
+      Finset.sum_lt_sum_of_nonempty hne fun v _ => Int.sub_one_lt_floor (M * t v)
+    have hlhs : ∑ v ∈ E, (M * t v - 1) = M * (∑ v ∈ E, t v) - (E.card : ℝ) := by
+      rw [Finset.sum_sub_distrib, ← Finset.mul_sum, Finset.sum_const, nsmul_eq_mul, mul_one]
+    linarith
+  have htot_pos : 0 < ∑ v ∈ E, (⌊M * t v⌋ : ℝ) := lt_trans hden_pos htot_lb
+  refine ⟨htot_pos, ?_⟩
+  have hnum_ub : ∑ a ∈ A ∩ E, (⌊M * t a⌋ : ℝ) ≤ M * ∑ a ∈ A ∩ E, t a := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum fun a _ => Int.floor_le (M * t a)
+  have hfrac_eq :
+      (∑ a ∈ A ∩ E, t a) / ((∑ v ∈ E, t v) - (E.card : ℝ) / M) =
+      (M * ∑ a ∈ A ∩ E, t a) / (M * (∑ v ∈ E, t v) - (E.card : ℝ)) := by
+    field_simp [ne_of_gt hM_pos, ne_of_gt hden_pos]
+  rw [hfrac_eq]
+  calc
+    (∑ a ∈ A ∩ E, (⌊M * t a⌋ : ℝ)) / (∑ v ∈ E, (⌊M * t v⌋ : ℝ))
+        ≤ (M * ∑ a ∈ A ∩ E, t a) / (∑ v ∈ E, (⌊M * t v⌋ : ℝ)) :=
+          div_le_div_of_nonneg_right hnum_ub (le_of_lt htot_pos)
+    _ ≤ (M * ∑ a ∈ A ∩ E, t a) / (M * (∑ v ∈ E, t v) - (E.card : ℝ)) :=
+          div_le_div_of_nonneg_left (mul_nonneg (le_of_lt hM_pos) hAE_nonneg) hden_pos (le_of_lt htot_lb)
 
 end FixedPoint
 
